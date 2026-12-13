@@ -1,0 +1,325 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/database/database.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
+import '../../renew/presentation/subscription_dialog.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, required this.database});
+
+  final AppDatabase database;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final _cardController = TextEditingController();
+  final _cardFocus = FocusNode();
+  late Stream<List<CheckIn>> _todayCheckIns;
+  ScanResult? _result;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _todayCheckIns = widget.database.watchTodayCheckIns();
+    _focusCardField();
+  }
+
+  @override
+  void dispose() {
+    _cardController.dispose();
+    _cardFocus.dispose();
+    super.dispose();
+  }
+
+  void _focusCardField() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _cardFocus.requestFocus();
+    });
+  }
+
+  Future<void> _onCardScanned(String value) async {
+    final cardUid = value.trim();
+    _cardController.clear();
+    if (cardUid.isEmpty || _busy) return;
+    _busy = true;
+
+    try {
+      final result = await widget.database.scanCard(cardUid);
+      if (!mounted) return;
+      setState(() {
+        _result = result;
+        // علشان القايمة تفضل صح لو البرنامج مفتوح من امبارح
+        _todayCheckIns = widget.database.watchTodayCheckIns();
+      });
+
+      if (result.status == ScanStatus.newCard ||
+          result.status == ScanStatus.needsRenewal) {
+        final saved = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => SubscriptionDialog(
+            database: widget.database,
+            cardUid: cardUid,
+            member: result.member,
+          ),
+        );
+        if (saved == true && mounted) {
+          setState(() => _result = null);
+          _showMessage('اتحفظ. اضرب الكارت تاني لتسجيل الحضور');
+        }
+      }
+    } catch (error) {
+      debugPrint('scan failed: $error');
+      if (mounted) _showMessage('حصلت مشكلة، جرّب تضرب الكارت تاني');
+    } finally {
+      _busy = false;
+      _focusCardField();
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final result = _result;
+
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildScanField(),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: result == null
+                      ? const Center(
+                          child: Text(
+                            'في انتظار الكارت...',
+                            style: TextStyle(
+                              fontSize: 24,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        )
+                      : SingleChildScrollView(child: _ResultView(result)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 24),
+          SizedBox(width: 280, child: _TodayList(_todayCheckIns)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScanField() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: panelDecoration(border: AppColors.accent),
+      child: Column(
+        children: [
+          const Icon(Icons.contactless, size: 56, color: AppColors.accent),
+          const SizedBox(height: 8),
+          const Text(
+            'اضرب الكارت',
+            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _cardController,
+            focusNode: _cardFocus,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              hintText: 'رقم الكارت',
+              border: OutlineInputBorder(),
+            ),
+            // الاتنين دول بيمنعوا الحقل يفقد الـ focus
+            onEditingComplete: () {},
+            onTapOutside: (_) {},
+            onSubmitted: _onCardScanned,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultView extends StatelessWidget {
+  const _ResultView(this.result);
+
+  final ScanResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, icon, title) = switch (result.status) {
+      ScanStatus.newCard => (
+          AppColors.accent,
+          Icons.person_add,
+          'كارت جديد',
+        ),
+      ScanStatus.needsRenewal => (
+          AppColors.danger,
+          Icons.cancel,
+          'الاشتراك خلص ومحتاج تجديد',
+        ),
+      ScanStatus.notStarted => (
+          AppColors.warning,
+          Icons.schedule,
+          'الاشتراك لسه مبدأش',
+        ),
+      ScanStatus.checkedIn => (
+          AppColors.success,
+          Icons.check_circle,
+          'تم تسجيل الحضور وخصم حصة',
+        ),
+      ScanStatus.alreadyCheckedIn => (
+          AppColors.warning,
+          Icons.info,
+          'اتسجل من لحظات، مفيش خصم',
+        ),
+    };
+    final member = result.member;
+    final subscription = result.subscription;
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: panelDecoration(border: color),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (member != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              member.name,
+              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900),
+            ),
+            Text(
+              'السن: ${member.age}   |   الهاتف: ${member.phone}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 18),
+            ),
+          ],
+          if (subscription != null) ...[
+            const SizedBox(height: 24),
+            const Text('الحصص المتبقية'),
+            Text(
+              '${subscription.remainingSessions} من ${subscription.totalSessions}',
+              style: TextStyle(
+                fontSize: 64,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
+            ),
+            LinearProgressIndicator(
+              value: subscription.totalSessions == 0
+                  ? 0
+                  : subscription.remainingSessions / subscription.totalSessions,
+              minHeight: 10,
+              color: color,
+              backgroundColor: AppColors.border,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 32,
+              runSpacing: 8,
+              children: [
+                Text('البداية: ${formatDate(subscription.startDate)}'),
+                Text('الانتهاء: ${formatDate(subscription.endDate)}'),
+                Text('المدفوع: ${formatMoney(subscription.paidPiasters)}'),
+              ],
+            ),
+            if (subscription.remainingSessions <= 2) ...[
+              const SizedBox(height: 16),
+              const Row(
+                children: [
+                  Icon(Icons.warning_amber, color: AppColors.warning),
+                  SizedBox(width: 8),
+                  Text(
+                    'الرصيد قرب يخلص',
+                    style: TextStyle(color: AppColors.warning),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TodayList extends StatelessWidget {
+  const _TodayList(this.checkIns);
+
+  final Stream<List<CheckIn>> checkIns;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: panelDecoration(),
+      // Material علشان ListTile يترسم فوق خلفية الكارت
+      child: Material(
+        type: MaterialType.transparency,
+        child: StreamBuilder<List<CheckIn>>(
+          stream: checkIns,
+          builder: (context, snapshot) {
+            final items = snapshot.data ?? const <CheckIn>[];
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'حضور النهارده (${items.length})',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(items[index].name),
+                      trailing: Text(formatTime(items[index].time)),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
