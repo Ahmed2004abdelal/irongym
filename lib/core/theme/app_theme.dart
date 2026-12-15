@@ -13,18 +13,19 @@ abstract final class AppColors {
 }
 
 ThemeData buildAppTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.accent,
-    brightness: Brightness.dark,
-  ).copyWith(
-    primary: AppColors.accent,
-    onPrimary: AppColors.background,
-    surface: AppColors.surface,
-    onSurface: AppColors.text,
-    onSurfaceVariant: AppColors.muted,
-    outline: AppColors.border,
-    error: AppColors.danger,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: AppColors.accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: AppColors.accent,
+        onPrimary: AppColors.background,
+        surface: AppColors.surface,
+        onSurface: AppColors.text,
+        onSurfaceVariant: AppColors.muted,
+        outline: AppColors.border,
+        error: AppColors.danger,
+      );
 
   return ThemeData(
     colorScheme: scheme,

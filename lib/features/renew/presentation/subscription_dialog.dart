@@ -32,6 +32,21 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
   final _start = TextEditingController();
   final _end = TextEditingController();
   bool _saving = false;
+  bool _treadmill = false;
+
+  /// سعر المشاية بالقروش
+  static const _treadmillPiasters = 5000;
+
+  /// المبلغ المكتوب بالقروش، أو null لو مش رقم صحيح
+  int? get _basePiasters {
+    final amount = double.tryParse(normalizeDigits(_paid.text));
+    return amount == null || !amount.isFinite || amount < 0
+        ? null
+        : (amount * 100).round();
+  }
+
+  int get _totalPiasters =>
+      (_basePiasters ?? 0) + (_treadmill ? _treadmillPiasters : 0);
 
   @override
   void dispose() {
@@ -59,8 +74,7 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
         name: _name.text.trim(),
         age: int.parse(normalizeDigits(_age.text)),
         phone: normalizeDigits(_phone.text),
-        paidPiasters:
-            (double.parse(normalizeDigits(_paid.text)) * 100).round(),
+        paidPiasters: _totalPiasters,
         sessions: int.parse(normalizeDigits(_sessions.text)),
         start: parseDate(_start.text)!,
         end: parseDate(_end.text)!,
@@ -70,9 +84,8 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
       debugPrint('save failed: $error');
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الحفظ فشل، جرّب تاني')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('الحفظ فشل، جرّب تاني')));
     }
   }
 
@@ -157,6 +170,29 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
                         ? 'اكتب مبلغ صحيح'
                         : null;
                   },
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _treadmill,
+                  onChanged: (v) => setState(() => _treadmill = v ?? false),
+                  title: const Text('مشاية (+50 ج.م)'),
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _paid,
+                  builder: (context, _, _) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'الإجمالي: ${formatMoney(_totalPiasters)}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 _field(
                   _sessions,

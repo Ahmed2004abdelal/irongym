@@ -10,9 +10,9 @@ String formatMoney(int piasters) =>
 
 /// بيحول الأرقام العربية (٠-٩) لأرقام إنجليزية
 String normalizeDigits(String input) => input.trim().replaceAllMapped(
-      RegExp('[٠-٩]'),
-      (match) => '${match[0]!.codeUnitAt(0) - 0x0660}',
-    );
+  RegExp('[٠-٩]'),
+  (match) => '${match[0]!.codeUnitAt(0) - 0x0660}',
+);
 
 /// يقرا تاريخ بصيغة يوم/شهر/سنة، ويرجع null لو مش صحيح
 DateTime? parseDate(String input) {

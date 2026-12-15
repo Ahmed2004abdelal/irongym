@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../features/home/presentation/home_page.dart';
 import '../../features/members/presentation/members_page.dart';
+import '../../features/reports/presentation/reports_page.dart';
 import '../database/database.dart';
+import 'password_dialog.dart';
 import 'side_nav_bar.dart';
 
 class AppShell extends StatefulWidget {
@@ -17,6 +22,33 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  /// التقارير (رقم 2) محتاجة كلمة سر كل مرة
+  Future<void> _select(int index) async {
+    if (index == _index) return;
+    if (index == 2 && !await askReportsPassword(context)) return;
+    if (mounted) setState(() => _index = index);
+  }
+
+  Future<void> _backup() async {
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      final documents = await getApplicationDocumentsDirectory();
+      final folder = Directory('${documents.path}/IronGymBackups');
+      await folder.create(recursive: true);
+      final now = DateTime.now();
+      final date = now.toIso8601String().substring(0, 10);
+      final path =
+          '${folder.path}/gym_${date}_${now.millisecondsSinceEpoch}.sqlite';
+      await widget.database.backupTo(path);
+      message = 'النسخة اتحفظت في: $path';
+    } catch (error) {
+      debugPrint('backup failed: $error');
+      message = 'النسخة الاحتياطية فشلت';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -25,12 +57,15 @@ class _AppShellState extends State<AppShell> {
           // في الاتجاه العربي أول عنصر بيبقى على اليمين
           SideNavBar(
             selectedIndex: _index,
-            onSelected: (index) => setState(() => _index = index),
+            onSelected: _select,
+            onBackup: _backup,
           ),
           Expanded(
-            child: _index == 0
-                ? HomePage(database: widget.database)
-                : const MembersPage(),
+            child: switch (_index) {
+              0 => HomePage(database: widget.database),
+              1 => MembersPage(database: widget.database),
+              _ => ReportsPage(database: widget.database),
+            },
           ),
         ],
       ),

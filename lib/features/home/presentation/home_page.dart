@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/database.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
+import '../../renew/presentation/renew_flow.dart';
 import '../../renew/presentation/subscription_dialog.dart';
 
 class HomePage extends StatefulWidget {
@@ -56,21 +57,16 @@ class _HomePageState extends State<HomePage> {
         _todayCheckIns = widget.database.watchTodayCheckIns();
       });
 
-      if (result.status == ScanStatus.newCard ||
-          result.status == ScanStatus.needsRenewal) {
+      if (result.status == ScanStatus.newCard) {
         final saved = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (_) => SubscriptionDialog(
-            database: widget.database,
-            cardUid: cardUid,
-            member: result.member,
-          ),
+          builder: (_) =>
+              SubscriptionDialog(database: widget.database, cardUid: cardUid),
         );
-        if (saved == true && mounted) {
-          setState(() => _result = null);
-          _showMessage('اتحفظ. اضرب الكارت تاني لتسجيل الحضور');
-        }
+        _afterSave(saved ?? false);
+      } else if (result.status == ScanStatus.needsRenewal) {
+        await _renew(result);
       }
     } catch (error) {
       debugPrint('scan failed: $error');
@@ -79,6 +75,23 @@ class _HomePageState extends State<HomePage> {
       _busy = false;
       _focusCardField();
     }
+  }
+
+  /// رسالة "الاشتراك خلص" وبعدها dialog التجديد
+  Future<void> _renew(ScanResult result) async {
+    final saved = await showExpiredAndRenew(
+      context,
+      widget.database,
+      result.member!,
+      result.subscription,
+    );
+    _afterSave(saved);
+  }
+
+  void _afterSave(bool saved) {
+    if (!saved || !mounted) return;
+    setState(() => _result = null);
+    _showMessage('اتحفظ. اضرب الكارت تاني لتسجيل الحضور');
   }
 
   void _showMessage(String message) {
@@ -90,37 +103,61 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final result = _result;
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Column(
+    final scanArea = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildScanField(),
+        const SizedBox(height: 24),
+        if (result == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Text(
+              'في انتظار الكارت...',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 24, color: AppColors.muted),
+            ),
+          )
+        else
+          _ResultView(
+            result,
+            onRenew: () async {
+              await _renew(result);
+              _focusCardField();
+            },
+          ),
+      ],
+    );
+    final todayList = _TodayList(_todayCheckIns);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // شاشة واسعة: القايمة جنب الكارت. ضيقة: القايمة تحته.
+        if (constraints.maxWidth >= 800) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildScanField(),
-                const SizedBox(height: 24),
-                Expanded(
-                  child: result == null
-                      ? const Center(
-                          child: Text(
-                            'في انتظار الكارت...',
-                            style: TextStyle(
-                              fontSize: 24,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(child: _ResultView(result)),
-                ),
+                Expanded(child: SingleChildScrollView(child: scanArea)),
+                const SizedBox(width: 24),
+                SizedBox(width: 280, child: todayList),
               ],
             ),
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              scanArea,
+              const SizedBox(height: 16),
+              SizedBox(height: 300, child: todayList),
+            ],
           ),
-          const SizedBox(width: 24),
-          SizedBox(width: 280, child: _TodayList(_todayCheckIns)),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -158,38 +195,35 @@ class _HomePageState extends State<HomePage> {
 }
 
 class _ResultView extends StatelessWidget {
-  const _ResultView(this.result);
+  const _ResultView(this.result, {required this.onRenew});
 
   final ScanResult result;
+  final VoidCallback onRenew;
 
   @override
   Widget build(BuildContext context) {
     final (color, icon, title) = switch (result.status) {
-      ScanStatus.newCard => (
-          AppColors.accent,
-          Icons.person_add,
-          'كارت جديد',
-        ),
+      ScanStatus.newCard => (AppColors.accent, Icons.person_add, 'كارت جديد'),
       ScanStatus.needsRenewal => (
-          AppColors.danger,
-          Icons.cancel,
-          'الاشتراك خلص ومحتاج تجديد',
-        ),
+        AppColors.danger,
+        Icons.cancel,
+        'الاشتراك خلص ومحتاج تجديد',
+      ),
       ScanStatus.notStarted => (
-          AppColors.warning,
-          Icons.schedule,
-          'الاشتراك لسه مبدأش',
-        ),
+        AppColors.warning,
+        Icons.schedule,
+        'الاشتراك لسه مبدأش',
+      ),
       ScanStatus.checkedIn => (
-          AppColors.success,
-          Icons.check_circle,
-          'تم تسجيل الحضور وخصم حصة',
-        ),
+        AppColors.success,
+        Icons.check_circle,
+        'تم تسجيل الحضور وخصم حصة',
+      ),
       ScanStatus.alreadyCheckedIn => (
-          AppColors.warning,
-          Icons.info,
-          'اتسجل من لحظات، مفيش خصم',
-        ),
+        AppColors.warning,
+        Icons.info,
+        'اتسجل من لحظات، مفيش خصم',
+      ),
     };
     final member = result.member;
     final subscription = result.subscription;
@@ -256,7 +290,8 @@ class _ResultView extends StatelessWidget {
                 Text('المدفوع: ${formatMoney(subscription.paidPiasters)}'),
               ],
             ),
-            if (subscription.remainingSessions <= 2) ...[
+            if (result.status != ScanStatus.needsRenewal &&
+                subscription.remainingSessions <= 2) ...[
               const SizedBox(height: 16),
               const Row(
                 children: [
@@ -269,6 +304,14 @@ class _ResultView extends StatelessWidget {
                 ],
               ),
             ],
+          ],
+          if (result.status == ScanStatus.needsRenewal) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onRenew,
+              icon: const Icon(Icons.autorenew),
+              label: const Text('تجديد الاشتراك'),
+            ),
           ],
         ],
       ),
