@@ -1,6 +1,8 @@
 // بعد أي تعديل هنا شغّل: dart run build_runner build
+import 'dart:io';
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
@@ -118,19 +120,20 @@ class PeriodReport {
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+/// بديل drift_flutter (Flutter 3.19 / Windows 7). نفس الملف ونفس المكان القديم.
+QueryExecutor _openConnection() => LazyDatabase(() async {
+  final dir = await getApplicationSupportDirectory();
+  await dir.create(recursive: true);
+  return NativeDatabase.createInBackground(
+    File(p.join(dir.path, 'gym_database.sqlite')),
+  );
+});
+
 @DriftDatabase(tables: [Members, Subscriptions, Attendance])
 class AppDatabase extends _$AppDatabase {
   /// [executor] بيتبعت في الاختبارات بس.
   AppDatabase([QueryExecutor? executor])
-    : super(
-        executor ??
-            driftDatabase(
-              name: 'gym_database',
-              native: const DriftNativeOptions(
-                databaseDirectory: getApplicationSupportDirectory,
-              ),
-            ),
-      );
+    : super(executor ?? _openConnection());
 
   @override
   int get schemaVersion => 1;

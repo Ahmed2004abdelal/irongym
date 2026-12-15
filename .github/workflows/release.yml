@@ -1,0 +1,54 @@
+name: Release (Windows 7 compatible)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.6'
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build windows --release
+
+      - name: Bundle sqlite3.dll and VC runtime
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          Invoke-WebRequest "https://www.sqlite.org/2024/sqlite-dll-win-x64-3450300.zip" -OutFile sqlite.zip
+          Expand-Archive sqlite.zip -DestinationPath sqlite
+          Copy-Item sqlite/sqlite3.dll $out/
+          foreach ($f in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") {
+            Copy-Item "C:\Windows\System32\$f" $out/
+          }
+          Get-ChildItem $out
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          if (-not $ver -or $ver -eq "${{ github.ref_name }}" -and "${{ github.ref_type }}" -ne "tag") { $ver = "0.0.0" }
+          $env:APP_VERSION = $ver
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\irongym.iss
+
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: installer/Output/*.exe
+          generate_release_notes: true

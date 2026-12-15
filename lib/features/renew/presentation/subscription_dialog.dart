@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/database/database.dart';
 import '../../../core/utils/formatters.dart';
@@ -180,7 +180,7 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
                 ),
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _paid,
-                  builder: (context, _, _) => Padding(
+                  builder: (context, _, nobe) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,

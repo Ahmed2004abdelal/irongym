@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 /// كلمة السر بتتكتب هنا. ده قفل بسيط للموظفين مش حماية حقيقية.
 const reportsPassword = '1001';
