@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../renew/presentation/renew_flow.dart';
 import '../../renew/presentation/subscription_dialog.dart';
+import 'price_dialog.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.database});
@@ -19,6 +20,8 @@ class _HomePageState extends State<HomePage> {
   final _cardController = TextEditingController();
   final _cardFocus = FocusNode();
   late Stream<List<CheckIn>> _todayCheckIns;
+  late final Stream<int> _todaySingles;
+  late final Stream<int?> _singlePrice;
   ScanResult? _result;
   bool _busy = false;
 
@@ -26,6 +29,8 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _todayCheckIns = widget.database.watchTodayCheckIns();
+    _todaySingles = widget.database.watchTodaySingleSessions();
+    _singlePrice = widget.database.watchSingleSessionPrice();
     _focusCardField();
   }
 
@@ -77,6 +82,71 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _addSingleSession() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      var price = await widget.database.singleSessionPrice();
+      if (!mounted) return;
+      // أول مرة: لازم نحدد السعر الأول
+      price ??= await _askPrice(null);
+      if (price == null || !mounted) return;
+
+      // من غير autofocus علشان ضربة كارت بالغلط ما تأكدش البيع
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('حصة فردي'),
+          content: Text('تسجيل حصة فردي بـ ${formatMoney(price!)}؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await widget.database.addSingleSession(price);
+      if (mounted) _showMessage('اتسجلت حصة فردي');
+    } catch (error) {
+      debugPrint('single session failed: $error');
+      if (mounted) _showMessage('التسجيل فشل، جرّب تاني');
+    } finally {
+      _busy = false;
+      _focusCardField();
+    }
+  }
+
+  Future<void> _editPrice() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final current = await widget.database.singleSessionPrice();
+      if (mounted) await _askPrice(current);
+    } catch (error) {
+      debugPrint('price failed: $error');
+      if (mounted) _showMessage('حفظ السعر فشل');
+    } finally {
+      _busy = false;
+      _focusCardField();
+    }
+  }
+
+  /// بيحفظ السعر الجديد ويرجعه، أو null لو اتلغى
+  Future<int?> _askPrice(int? current) async {
+    final price = await showDialog<int>(
+      context: context,
+      builder: (_) => PriceDialog(initialPiasters: current),
+    );
+    if (price != null) await widget.database.setSingleSessionPrice(price);
+    return price;
+  }
+
   /// رسالة "الاشتراك خلص" وبعدها dialog التجديد
   Future<void> _renew(ScanResult result) async {
     final saved = await showExpiredAndRenew(
@@ -107,6 +177,36 @@ class _HomePageState extends State<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildScanField(),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            StreamBuilder<int?>(
+              stream: _singlePrice,
+              builder: (context, snapshot) => FilledButton.icon(
+                onPressed: _addSingleSession,
+                icon: const Icon(Icons.add),
+                label: Text(
+                  snapshot.data == null
+                      ? 'حصة فردي'
+                      : 'حصة فردي (${formatMoney(snapshot.data!)})',
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _editPrice,
+              icon: const Icon(Icons.edit),
+              label: const Text('سعر الحصة الفردي'),
+            ),
+            StreamBuilder<int>(
+              stream: _todaySingles,
+              builder: (context, snapshot) =>
+                  Text('فردي النهارده: ${snapshot.data ?? 0}'),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         if (result == null)
           const Padding(

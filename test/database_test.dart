@@ -23,6 +23,66 @@ void main() {
     );
   }
 
+  test('الحصة الفردي بتدخل في التقرير بسعرها وقت البيع', () async {
+    expect(await database.singleSessionPrice(), null);
+    await database.setSingleSessionPrice(3000);
+    await database.addSingleSession(3000);
+    await database.setSingleSessionPrice(4000);
+    expect(await database.singleSessionPrice(), 4000);
+
+    final today = dayOnly(DateTime.now());
+    final report = await database.periodReport(
+      today,
+      DateTime(today.year, today.month, today.day + 1),
+    );
+    expect(report.singleSessions, 1);
+    expect(report.singleRevenue, 3000);
+    expect(report.revenue, 3000);
+    expect(report.subscriptions, 0);
+  });
+
+  test('أرشفة الحضور القديم ما بتغيرش التقرير', () async {
+    await subscribe();
+    await database.scanCard('123');
+    final old = DateTime(2024, 3, 10, 18);
+    await database
+        .update(database.attendance)
+        .write(AttendanceCompanion(attendedAt: Value(old)));
+
+    expect(await database.archiveOldAttendance(':memory:'), 1);
+    expect(await database.archiveOldAttendance(':memory:'), 0);
+    expect(await database.select(database.attendance).get(), isEmpty);
+
+    final report = await database.periodReport(
+      DateTime(2024),
+      DateTime(2025),
+    );
+    expect(report.attendance, 1);
+    expect(report.days[dayOnly(old)]!.attendance, 1);
+  });
+
+  test('حذف عضو بيسيب الإيرادات ويفضي الكارت', () async {
+    await subscribe();
+    final member = await database.findByCard('123');
+    await database.deleteMember(member!.id);
+
+    expect(await database.watchMembers().first, isEmpty);
+    expect((await database.scanCard('123')).status, ScanStatus.newCard);
+
+    final today = dayOnly(DateTime.now());
+    final report = await database.periodReport(
+      today,
+      DateTime(today.year, today.month, today.day + 1),
+    );
+    expect(report.revenue, 30000);
+  });
+
+  test('الحصة الفردي بتظهر في حضور النهارده', () async {
+    await database.addSingleSession(3000);
+    final today = await database.watchTodayCheckIns().first;
+    expect(today.single.name, 'حصة فردية');
+  });
+
   test('كارت جديد', () async {
     final result = await database.scanCard('123');
     expect(result.status, ScanStatus.newCard);

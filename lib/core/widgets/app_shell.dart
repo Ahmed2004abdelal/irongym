@@ -22,6 +22,24 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    _archive();
+  }
+
+  /// أرشفة الحضور القديم مع كل فتح للبرنامج
+  Future<void> _archive() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      await widget.database.archiveOldAttendance(
+        '${dir.path}/gym_archive.sqlite',
+      );
+    } catch (error) {
+      debugPrint('archive failed: $error');
+    }
+  }
+
   /// التقارير (رقم 2) محتاجة كلمة سر كل مرة
   Future<void> _select(int index) async {
     if (index == _index) return;

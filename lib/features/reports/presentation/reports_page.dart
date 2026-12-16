@@ -150,25 +150,35 @@ class _ReportsPageState extends State<ReportsPage> {
     final (from, to) = rangeOf(_range, _anchor);
     final rows = <DataRow>[];
 
-    DataRow row(String label, int revenue, int subs, int visits) => DataRow(
+    DataRow row(
+      String label,
+      int revenue,
+      int subs,
+      int visits,
+      int singles,
+    ) => DataRow(
       cells: [
         DataCell(Text(label)),
         DataCell(Text(formatMoney(revenue))),
         DataCell(Text('$subs')),
         DataCell(Text('$visits')),
+        DataCell(Text('$singles')),
       ],
     );
 
     if (_range == ReportRange.year) {
       for (var month = 1; month <= 12; month++) {
-        var revenue = 0, subs = 0, visits = 0;
+        var revenue = 0, subs = 0, visits = 0, singles = 0;
         for (final entry in report.days.entries) {
           if (entry.key.month != month) continue;
           revenue += entry.value.revenue;
           subs += entry.value.subscriptions;
           visits += entry.value.attendance;
+          singles += entry.value.singleSessions;
         }
-        rows.add(row(_monthNames[month - 1], revenue, subs, visits));
+        rows.add(
+          row(_monthNames[month - 1], revenue, subs, visits, singles),
+        );
       }
     } else {
       for (
@@ -183,6 +193,7 @@ class _ReportsPageState extends State<ReportsPage> {
             totals?.revenue ?? 0,
             totals?.subscriptions ?? 0,
             totals?.attendance ?? 0,
+            totals?.singleSessions ?? 0,
           ),
         );
       }
@@ -253,6 +264,11 @@ class _ReportsPageState extends State<ReportsPage> {
                       _card('الاشتراكات', '${report.subscriptions}'),
                       _card('أعضاء جدد', '${report.newMembers}'),
                       _card('مرات الحضور', '${report.attendance}'),
+                      _card('الحصص الفردية', '${report.singleSessions}'),
+                      _card(
+                        'إيرادات الفردي',
+                        formatMoney(report.singleRevenue),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 24),
@@ -269,6 +285,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         const DataColumn(label: Text('الإيرادات')),
                         const DataColumn(label: Text('الاشتراكات')),
                         const DataColumn(label: Text('الحضور')),
+                        const DataColumn(label: Text('الحصص الفردية')),
                       ],
                       rows: _rows(report),
                     ),

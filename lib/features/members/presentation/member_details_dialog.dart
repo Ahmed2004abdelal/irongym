@@ -115,6 +115,45 @@ class _MemberDetailsDialogState extends State<MemberDetailsDialog> {
     if (updated != null && mounted) setState(() => _member = updated);
   }
 
+  Future<void> _delete() async {
+    if (_busy) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف عضو'),
+        content: Text(
+          'متأكد إنك عايز تحذف ${_member.name}؟\n'
+          'مفيش رجوع، وإيراداته هتفضل في التقارير.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await widget.database.deleteMember(_member.id);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      debugPrint('delete failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = 'الحذف فشل، جرّب تاني';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = dayOnly(DateTime.now());
@@ -150,6 +189,11 @@ class _MemberDetailsDialogState extends State<MemberDetailsDialog> {
                   onPressed: _busy ? null : () => _run(_edit),
                   icon: const Icon(Icons.edit),
                   label: const Text('تعديل البيانات'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _delete,
+                  icon: const Icon(Icons.delete, color: AppColors.danger),
+                  label: const Text('حذف العضو'),
                 ),
               ],
             ),

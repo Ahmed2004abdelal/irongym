@@ -1003,15 +1003,601 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceRecord> {
   }
 }
 
+class $SingleSessionsTable extends SingleSessions
+    with TableInfo<$SingleSessionsTable, SingleSession> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SingleSessionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'));
+  static const VerificationMeta _paidPiastersMeta =
+      const VerificationMeta('paidPiasters');
+  @override
+  late final GeneratedColumn<int> paidPiasters = GeneratedColumn<int>(
+      'paid_piasters', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns => [id, paidPiasters, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'single_sessions';
+  @override
+  VerificationContext validateIntegrity(Insertable<SingleSession> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('paid_piasters')) {
+      context.handle(
+          _paidPiastersMeta,
+          paidPiasters.isAcceptableOrUnknown(
+              data['paid_piasters']!, _paidPiastersMeta));
+    } else if (isInserting) {
+      context.missing(_paidPiastersMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SingleSession map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SingleSession(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      paidPiasters: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}paid_piasters'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+    );
+  }
+
+  @override
+  $SingleSessionsTable createAlias(String alias) {
+    return $SingleSessionsTable(attachedDatabase, alias);
+  }
+}
+
+class SingleSession extends DataClass implements Insertable<SingleSession> {
+  final int id;
+  final int paidPiasters;
+  final DateTime createdAt;
+  const SingleSession(
+      {required this.id, required this.paidPiasters, required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['paid_piasters'] = Variable<int>(paidPiasters);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  SingleSessionsCompanion toCompanion(bool nullToAbsent) {
+    return SingleSessionsCompanion(
+      id: Value(id),
+      paidPiasters: Value(paidPiasters),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory SingleSession.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SingleSession(
+      id: serializer.fromJson<int>(json['id']),
+      paidPiasters: serializer.fromJson<int>(json['paidPiasters']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'paidPiasters': serializer.toJson<int>(paidPiasters),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  SingleSession copyWith({int? id, int? paidPiasters, DateTime? createdAt}) =>
+      SingleSession(
+        id: id ?? this.id,
+        paidPiasters: paidPiasters ?? this.paidPiasters,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  @override
+  String toString() {
+    return (StringBuffer('SingleSession(')
+          ..write('id: $id, ')
+          ..write('paidPiasters: $paidPiasters, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, paidPiasters, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SingleSession &&
+          other.id == this.id &&
+          other.paidPiasters == this.paidPiasters &&
+          other.createdAt == this.createdAt);
+}
+
+class SingleSessionsCompanion extends UpdateCompanion<SingleSession> {
+  final Value<int> id;
+  final Value<int> paidPiasters;
+  final Value<DateTime> createdAt;
+  const SingleSessionsCompanion({
+    this.id = const Value.absent(),
+    this.paidPiasters = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  SingleSessionsCompanion.insert({
+    this.id = const Value.absent(),
+    required int paidPiasters,
+    this.createdAt = const Value.absent(),
+  }) : paidPiasters = Value(paidPiasters);
+  static Insertable<SingleSession> custom({
+    Expression<int>? id,
+    Expression<int>? paidPiasters,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (paidPiasters != null) 'paid_piasters': paidPiasters,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  SingleSessionsCompanion copyWith(
+      {Value<int>? id, Value<int>? paidPiasters, Value<DateTime>? createdAt}) {
+    return SingleSessionsCompanion(
+      id: id ?? this.id,
+      paidPiasters: paidPiasters ?? this.paidPiasters,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (paidPiasters.present) {
+      map['paid_piasters'] = Variable<int>(paidPiasters.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SingleSessionsCompanion(')
+          ..write('id: $id, ')
+          ..write('paidPiasters: $paidPiasters, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PricesTable extends Prices with TableInfo<$PricesTable, Price> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PricesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _itemMeta = const VerificationMeta('item');
+  @override
+  late final GeneratedColumn<String> item = GeneratedColumn<String>(
+      'item', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _piastersMeta =
+      const VerificationMeta('piasters');
+  @override
+  late final GeneratedColumn<int> piasters = GeneratedColumn<int>(
+      'piasters', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [item, piasters];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'prices';
+  @override
+  VerificationContext validateIntegrity(Insertable<Price> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('item')) {
+      context.handle(
+          _itemMeta, item.isAcceptableOrUnknown(data['item']!, _itemMeta));
+    } else if (isInserting) {
+      context.missing(_itemMeta);
+    }
+    if (data.containsKey('piasters')) {
+      context.handle(_piastersMeta,
+          piasters.isAcceptableOrUnknown(data['piasters']!, _piastersMeta));
+    } else if (isInserting) {
+      context.missing(_piastersMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {item};
+  @override
+  Price map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Price(
+      item: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}item'])!,
+      piasters: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}piasters'])!,
+    );
+  }
+
+  @override
+  $PricesTable createAlias(String alias) {
+    return $PricesTable(attachedDatabase, alias);
+  }
+}
+
+class Price extends DataClass implements Insertable<Price> {
+  final String item;
+  final int piasters;
+  const Price({required this.item, required this.piasters});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['item'] = Variable<String>(item);
+    map['piasters'] = Variable<int>(piasters);
+    return map;
+  }
+
+  PricesCompanion toCompanion(bool nullToAbsent) {
+    return PricesCompanion(
+      item: Value(item),
+      piasters: Value(piasters),
+    );
+  }
+
+  factory Price.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Price(
+      item: serializer.fromJson<String>(json['item']),
+      piasters: serializer.fromJson<int>(json['piasters']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'item': serializer.toJson<String>(item),
+      'piasters': serializer.toJson<int>(piasters),
+    };
+  }
+
+  Price copyWith({String? item, int? piasters}) => Price(
+        item: item ?? this.item,
+        piasters: piasters ?? this.piasters,
+      );
+  @override
+  String toString() {
+    return (StringBuffer('Price(')
+          ..write('item: $item, ')
+          ..write('piasters: $piasters')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(item, piasters);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Price &&
+          other.item == this.item &&
+          other.piasters == this.piasters);
+}
+
+class PricesCompanion extends UpdateCompanion<Price> {
+  final Value<String> item;
+  final Value<int> piasters;
+  final Value<int> rowid;
+  const PricesCompanion({
+    this.item = const Value.absent(),
+    this.piasters = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PricesCompanion.insert({
+    required String item,
+    required int piasters,
+    this.rowid = const Value.absent(),
+  })  : item = Value(item),
+        piasters = Value(piasters);
+  static Insertable<Price> custom({
+    Expression<String>? item,
+    Expression<int>? piasters,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (item != null) 'item': item,
+      if (piasters != null) 'piasters': piasters,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PricesCompanion copyWith(
+      {Value<String>? item, Value<int>? piasters, Value<int>? rowid}) {
+    return PricesCompanion(
+      item: item ?? this.item,
+      piasters: piasters ?? this.piasters,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (item.present) {
+      map['item'] = Variable<String>(item.value);
+    }
+    if (piasters.present) {
+      map['piasters'] = Variable<int>(piasters.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PricesCompanion(')
+          ..write('item: $item, ')
+          ..write('piasters: $piasters, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AttendanceTotalsTable extends AttendanceTotals
+    with TableInfo<$AttendanceTotalsTable, AttendanceTotal> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AttendanceTotalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<DateTime> day = GeneratedColumn<DateTime>(
+      'day', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _visitsMeta = const VerificationMeta('visits');
+  @override
+  late final GeneratedColumn<int> visits = GeneratedColumn<int>(
+      'visits', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [day, visits];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'attendance_totals';
+  @override
+  VerificationContext validateIntegrity(Insertable<AttendanceTotal> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day')) {
+      context.handle(
+          _dayMeta, day.isAcceptableOrUnknown(data['day']!, _dayMeta));
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('visits')) {
+      context.handle(_visitsMeta,
+          visits.isAcceptableOrUnknown(data['visits']!, _visitsMeta));
+    } else if (isInserting) {
+      context.missing(_visitsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {day};
+  @override
+  AttendanceTotal map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AttendanceTotal(
+      day: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}day'])!,
+      visits: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}visits'])!,
+    );
+  }
+
+  @override
+  $AttendanceTotalsTable createAlias(String alias) {
+    return $AttendanceTotalsTable(attachedDatabase, alias);
+  }
+}
+
+class AttendanceTotal extends DataClass implements Insertable<AttendanceTotal> {
+  final DateTime day;
+  final int visits;
+  const AttendanceTotal({required this.day, required this.visits});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day'] = Variable<DateTime>(day);
+    map['visits'] = Variable<int>(visits);
+    return map;
+  }
+
+  AttendanceTotalsCompanion toCompanion(bool nullToAbsent) {
+    return AttendanceTotalsCompanion(
+      day: Value(day),
+      visits: Value(visits),
+    );
+  }
+
+  factory AttendanceTotal.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AttendanceTotal(
+      day: serializer.fromJson<DateTime>(json['day']),
+      visits: serializer.fromJson<int>(json['visits']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'day': serializer.toJson<DateTime>(day),
+      'visits': serializer.toJson<int>(visits),
+    };
+  }
+
+  AttendanceTotal copyWith({DateTime? day, int? visits}) => AttendanceTotal(
+        day: day ?? this.day,
+        visits: visits ?? this.visits,
+      );
+  @override
+  String toString() {
+    return (StringBuffer('AttendanceTotal(')
+          ..write('day: $day, ')
+          ..write('visits: $visits')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(day, visits);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AttendanceTotal &&
+          other.day == this.day &&
+          other.visits == this.visits);
+}
+
+class AttendanceTotalsCompanion extends UpdateCompanion<AttendanceTotal> {
+  final Value<DateTime> day;
+  final Value<int> visits;
+  final Value<int> rowid;
+  const AttendanceTotalsCompanion({
+    this.day = const Value.absent(),
+    this.visits = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AttendanceTotalsCompanion.insert({
+    required DateTime day,
+    required int visits,
+    this.rowid = const Value.absent(),
+  })  : day = Value(day),
+        visits = Value(visits);
+  static Insertable<AttendanceTotal> custom({
+    Expression<DateTime>? day,
+    Expression<int>? visits,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (day != null) 'day': day,
+      if (visits != null) 'visits': visits,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AttendanceTotalsCompanion copyWith(
+      {Value<DateTime>? day, Value<int>? visits, Value<int>? rowid}) {
+    return AttendanceTotalsCompanion(
+      day: day ?? this.day,
+      visits: visits ?? this.visits,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (day.present) {
+      map['day'] = Variable<DateTime>(day.value);
+    }
+    if (visits.present) {
+      map['visits'] = Variable<int>(visits.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AttendanceTotalsCompanion(')
+          ..write('day: $day, ')
+          ..write('visits: $visits, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   late final $MembersTable members = $MembersTable(this);
   late final $SubscriptionsTable subscriptions = $SubscriptionsTable(this);
   late final $AttendanceTable attendance = $AttendanceTable(this);
+  late final $SingleSessionsTable singleSessions = $SingleSessionsTable(this);
+  late final $PricesTable prices = $PricesTable(this);
+  late final $AttendanceTotalsTable attendanceTotals =
+      $AttendanceTotalsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [members, subscriptions, attendance];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        members,
+        subscriptions,
+        attendance,
+        singleSessions,
+        prices,
+        attendanceTotals
+      ];
 }

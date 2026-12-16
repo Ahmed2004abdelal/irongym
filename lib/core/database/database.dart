@@ -41,6 +41,40 @@ class Attendance extends Table {
   DateTimeColumn get attendedAt => dateTime()();
 }
 
+/// حصة فردي: من غير كارت ولا اشتراك
+class SingleSessions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get paidPiasters => integer()(); // السعر وقت البيع
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Prices extends Table {
+  TextColumn get item => text()();
+  IntColumn get piasters => integer()();
+
+  @override
+  Set<Column> get primaryKey => {item};
+}
+
+/// إجمالي حضور كل يوم اتأرشفت تفاصيله
+class AttendanceTotals extends Table {
+  DateTimeColumn get day => dateTime()();
+  IntColumn get visits => integer()();
+
+  @override
+  Set<Column> get primaryKey => {day};
+}
+
+/// بداية اليوم (بالتوقيت المحلي) كـ Unix time
+const _daySql =
+    "CAST(strftime('%s', attended_at, 'unixepoch', 'localtime', "
+    "'start of day', 'utc') AS INTEGER)";
+
+const _singleSessionItem = 'single_session';
+
+/// رقم الكارت للعضو المحذوف
+const _deletedPrefix = 'deleted:';
+
 enum ScanStatus {
   newCard, // افتح dialog فاضي
   needsRenewal, // افتح dialog التجديد
@@ -104,6 +138,8 @@ class DayTotals {
   int subscriptions = 0;
   int attendance = 0;
   int newMembers = 0;
+  int singleSessions = 0;
+  int singleRevenue = 0; // بالقروش، وداخل في revenue
 }
 
 /// إجماليات كل يوم جوه الفترة. الأيام اللي مفيهاش حاجة مش موجودة.
@@ -116,6 +152,9 @@ class PeriodReport {
   int get subscriptions => days.values.fold(0, (a, d) => a + d.subscriptions);
   int get attendance => days.values.fold(0, (a, d) => a + d.attendance);
   int get newMembers => days.values.fold(0, (a, d) => a + d.newMembers);
+  int get singleSessions =>
+      days.values.fold(0, (a, d) => a + d.singleSessions);
+  int get singleRevenue => days.values.fold(0, (a, d) => a + d.singleRevenue);
 }
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -129,47 +168,117 @@ QueryExecutor _openConnection() => LazyDatabase(() async {
   );
 });
 
-@DriftDatabase(tables: [Members, Subscriptions, Attendance])
+@DriftDatabase(
+  tables: [
+    Members,
+    Subscriptions,
+    Attendance,
+    SingleSessions,
+    Prices,
+    AttendanceTotals,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   /// [executor] بيتبعت في الاختبارات بس.
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await _createIndexes();
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(singleSessions);
+        await m.createTable(prices);
+        await _createIndexes();
+      }
+      if (from < 3) await m.createTable(attendanceTotals);
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
 
+  /// علشان البرنامج يفضل سريع لما الداتا تكبر
+  Future<void> _createIndexes() async {
+    for (final sql in [
+      'attendance_member ON attendance (member_id, attended_at)',
+      'attendance_time ON attendance (attended_at)',
+      'subscriptions_member ON subscriptions (member_id)',
+    ]) {
+      await customStatement('CREATE INDEX IF NOT EXISTS $sql');
+    }
+  }
+
+  /// سعر الحصة الفردي بالقروش، أو null لو لسه متحددش
+  Future<int?> singleSessionPrice() async {
+    final row = await (select(prices)
+          ..where((r) => r.item.equals(_singleSessionItem)))
+        .getSingleOrNull();
+    return row?.piasters;
+  }
+
+  Future<void> setSingleSessionPrice(int piasters) =>
+      into(prices).insertOnConflictUpdate(
+        PricesCompanion.insert(item: _singleSessionItem, piasters: piasters),
+      );
+
+  Future<void> addSingleSession(int piasters) => into(singleSessions)
+      .insert(SingleSessionsCompanion.insert(paidPiasters: piasters));
+
+  /// عدد الحصص الفردي النهارده
+  Stream<int> watchTodaySingleSessions() => (select(singleSessions)
+        ..where(
+          (s) => s.createdAt.isBiggerOrEqualValue(dayOnly(DateTime.now())),
+        ))
+      .watch()
+      .map((rows) => rows.length);
+
   Future<Member?> findByCard(String cardUid) => (select(
     members,
   )..where((m) => m.cardUid.equals(cardUid))).getSingleOrNull();
 
-  /// حضور النهارده، الأحدث الأول
+  /// حضور النهارده (مشتركين + حصص فردي)، الأحدث الأول
   Stream<List<CheckIn>> watchTodayCheckIns() {
-    final query =
-        select(attendance).join([
-            innerJoin(members, members.id.equalsExp(attendance.memberId)),
-          ])
-          ..where(
-            attendance.attendedAt.isBiggerOrEqualValue(dayOnly(DateTime.now())),
-          )
-          ..orderBy([OrderingTerm.desc(attendance.attendedAt)]);
+    final today = Variable<DateTime>(dayOnly(DateTime.now()));
 
-    return query.watch().map(
+    return customSelect(
+      'SELECT m.name AS name, a.attended_at AS time FROM attendance a '
+      'JOIN members m ON m.id = a.member_id WHERE a.attended_at >= ? '
+      'UNION ALL '
+      "SELECT 'حصة فردية', created_at FROM single_sessions "
+      'WHERE created_at >= ? '
+      'ORDER BY time DESC',
+      variables: [today, today],
+      readsFrom: {attendance, members, singleSessions},
+    ).watch().map(
       (rows) => [
         for (final row in rows)
-          CheckIn(
-            row.readTable(members).name,
-            row.readTable(attendance).attendedAt,
-          ),
+          CheckIn(row.read<String>('name'), row.read<DateTime>('time')),
       ],
     );
   }
+
+  Stream<int?> watchSingleSessionPrice() => (select(prices)
+        ..where((r) => r.item.equals(_singleSessionItem)))
+      .watchSingleOrNull()
+      .map((row) => row?.piasters);
+
+  /// العضو بيختفي والكارت بيفضى لعضو جديد. الاشتراكات والحضور بيفضلوا
+  /// علشان إيرادات التقارير القديمة ما تتغيرش.
+  Future<void> deleteMember(int memberId) =>
+      (update(members)..where((m) => m.id.equals(memberId))).write(
+        MembersCompanion(
+          cardUid: Value('$_deletedPrefix$memberId'),
+          phone: const Value(''),
+        ),
+      );
 
   /// تتنادى أول ما الكارت يتضرب.
   /// [force] بيخصم حصة حتى لو اتسجل خلال آخر ساعة (بعد تأكيد الموظف).
@@ -310,7 +419,9 @@ class AppDatabase extends _$AppDatabase {
         subscriptions,
         subscriptions.memberId.equalsExp(members.id),
       ),
-    ])..orderBy([OrderingTerm.asc(members.name)]);
+    ])
+      ..where(members.cardUid.like('$_deletedPrefix%').not())
+      ..orderBy([OrderingTerm.asc(members.name)]);
 
     return query.watch().map((rows) {
       final result = <int, MemberSummary>{};
@@ -347,15 +458,40 @@ class AppDatabase extends _$AppDatabase {
       day.subscriptions++;
     }
 
-    final visits =
-        await (select(attendance)..where(
-              (a) =>
-                  a.attendedAt.isBiggerOrEqualValue(from) &
-                  a.attendedAt.isSmallerThanValue(to),
+    final singles =
+        await (select(singleSessions)..where(
+              (s) =>
+                  s.createdAt.isBiggerOrEqualValue(from) &
+                  s.createdAt.isSmallerThanValue(to),
             ))
             .get();
-    for (final a in visits) {
-      report._of(a.attendedAt).attendance++;
+    for (final s in singles) {
+      final day = report._of(s.createdAt);
+      day.revenue += s.paidPiasters;
+      day.singleRevenue += s.paidPiasters;
+      day.singleSessions++;
+    }
+
+    // التجميع جوه قاعدة البيانات علشان تقرير السنة يفضل سريع
+    final visits = await customSelect(
+      'SELECT $_daySql AS day, COUNT(*) AS visits FROM attendance '
+      'WHERE attended_at >= ? AND attended_at < ? GROUP BY 1',
+      variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
+    ).get();
+    for (final row in visits) {
+      report._of(row.read<DateTime>('day')).attendance +=
+          row.read<int>('visits');
+    }
+
+    final archived =
+        await (select(attendanceTotals)..where(
+              (t) =>
+                  t.day.isBiggerOrEqualValue(from) &
+                  t.day.isSmallerThanValue(to),
+            ))
+            .get();
+    for (final t in archived) {
+      report._of(t.day).attendance += t.visits;
     }
 
     final joined =
@@ -378,7 +514,62 @@ class AppDatabase extends _$AppDatabase {
               ..orderBy([(m) => OrderingTerm.asc(m.createdAt)])
               ..limit(1))
             .getSingleOrNull();
-    return first?.createdAt.year ?? DateTime.now().year;
+    final single =
+        await (select(singleSessions)
+              ..orderBy([(s) => OrderingTerm.asc(s.createdAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    final years = [
+      DateTime.now().year,
+      if (first != null) first.createdAt.year,
+      if (single != null) single.createdAt.year,
+    ]..sort();
+    return years.first;
+  }
+
+  /// بينقل تفاصيل الحضور الأقدم من سنة لملف [archivePath]
+  /// ويسيب إجمالي كل يوم علشان التقارير. بيرجع عدد السجلات المنقولة.
+  Future<int> archiveOldAttendance(String archivePath, {DateTime? now}) async {
+    final today = now ?? DateTime.now();
+    final cutoff = DateTime(today.year - 1, today.month, today.day);
+    final before = [Variable<DateTime>(cutoff)];
+
+    final old = await (select(attendance)
+          ..where((a) => a.attendedAt.isSmallerThanValue(cutoff))
+          ..limit(1))
+        .get();
+    if (old.isEmpty) return 0;
+
+    // ATTACH لازم يبقى بره الـ transaction
+    await customStatement('ATTACH DATABASE ? AS archive', [archivePath]);
+    try {
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS archive.attendance ('
+        'id INTEGER PRIMARY KEY, member_id INTEGER NOT NULL, '
+        'subscription_id INTEGER NOT NULL, attended_at INTEGER NOT NULL)',
+      );
+      return await transaction(() async {
+        await customInsert(
+          'INSERT OR IGNORE INTO archive.attendance '
+          'SELECT id, member_id, subscription_id, attended_at '
+          'FROM main.attendance WHERE attended_at < ?',
+          variables: before,
+        );
+        await customInsert(
+          'INSERT INTO attendance_totals (day, visits) '
+          'SELECT $_daySql, COUNT(*) FROM main.attendance '
+          'WHERE attended_at < ? GROUP BY 1 '
+          'ON CONFLICT(day) DO UPDATE SET visits = visits + excluded.visits',
+          variables: before,
+          updates: {attendanceTotals},
+        );
+        return (delete(attendance)
+              ..where((a) => a.attendedAt.isSmallerThanValue(cutoff)))
+            .go();
+      });
+    } finally {
+      await customStatement('DETACH DATABASE archive');
+    }
   }
 
   /// نسخة كاملة من قاعدة البيانات في ملف جديد
