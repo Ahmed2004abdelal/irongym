@@ -33,10 +33,35 @@ jobs:
           Invoke-WebRequest "https://www.sqlite.org/2024/sqlite-dll-win-x64-3450300.zip" -OutFile sqlite.zip
           Expand-Archive sqlite.zip -DestinationPath sqlite
           Copy-Item sqlite/sqlite3.dll $out/
+          # Take the VC++ runtime from the VS 2022 redist folder (14.4x), never from
+          # System32: a newer runtime there does not load on Windows 7.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory |
+            Where-Object { $_.Name -match '^14\.[34]\d\.' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Get-ChildItem "$($_.FullName)\x64" -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue } |
+            Select-Object -First 1
+          if (-not $crt) { throw "No 14.3x/14.4x VC++ redist folder found" }
+          Write-Host "VC++ runtime from $($crt.FullName)"
           foreach ($f in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") {
-            Copy-Item "C:\Windows\System32\$f" $out/
+            Copy-Item "$($crt.FullName)\$f" $out/
           }
           Get-ChildItem $out
+
+      - name: Check Windows 7 imports
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $bad = @()
+          Get-ChildItem build/windows/x64/runner/Release -Recurse -Include *.exe,*.dll | ForEach-Object {
+            $imports = & $dumpbin.FullName /nologo /imports $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed on $($_.Name)" }
+            if ($imports -match 'GetSystemTimePreciseAsFileTime') { $bad += $_.Name }
+            else { Write-Host "OK  $($_.Name)" }
+          }
+          if ($bad) { throw "!! Not Windows 7 compatible: $($bad -join ', ')" }
 
       - name: Build installer (Inno Setup)
         shell: pwsh
